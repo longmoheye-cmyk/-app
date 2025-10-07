@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>友達専用 冷蔵庫管理アプリ</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+  body { font-family: "Helvetica Neue", Arial, sans-serif; background:#f0f2f5; margin:0; padding:0; }
+  header { text-align:center; padding:12px 0; background:#4CAF50; color:white; font-size:1.2em; }
+  .tabs { display:flex; justify-content:space-around; background:#eee; flex-wrap:wrap; }
+  .tabs button { flex:1; padding:12px; border:none; cursor:pointer; font-weight:bold; }
+  .active-tab { background:#4CAF50; color:white; }
+  .container { padding:12px; position:relative; }
+  .card { background:#fff; padding:12px; margin:6px 0; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.1); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; transition: background 0.3s, border 0.3s; }
+  .card .info { flex:1; min-width:150px; }
+  .card .actions button { margin-left:6px; margin-top:4px; padding:6px 10px; border:none; border-radius:6px; cursor:pointer; }
+  .add-btn { background:#4CAF50; color:white; }
+  .delete-btn { background:#e74c3c; color:white; }
+  .use-btn { background:#3498db; color:white; }
+  .purchase-btn { background:#2196F3; color:white; width:100%; padding:10px; margin-top:8px; border:none; border-radius:6px; cursor:pointer; font-weight:bold; }
+  .warning { color:red; font-weight:bold; margin-left:6px; }
+  input, select { padding:8px; width:calc(100% - 16px); margin-top:4px; margin-bottom:6px; border-radius:6px; border:1px solid #ccc; box-sizing:border-box; }
+  #loginDiv { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; }
+  #mainDiv { display:none; }
+  .card.expired { background:#ffcccc; border:2px solid #e74c3c; }
+  .card.expiring-soon { background:#ffe0b2; border:2px solid #ff9800; }
+  .card.low-stock { background:#fff9c4; border:2px solid #fbc02d; }
+  @media(max-width:600px){ 
+    .tabs button{ font-size:0.9em; padding:8px; }
+    .card .info { font-size:0.9em; }
+    .card .actions button { padding:4px 8px; margin-top:2px; }
+    input, select { padding:6px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ログイン -->
+<div id="loginDiv">
+  <h2>ログイン</h2>
+  <input type="text" id="loginName" placeholder="名前">
+  <input type="password" id="loginPass" placeholder="パスワード">
+  <button class="add-btn" onclick="login()"><i class="fa-solid fa-right-to-bracket"></i> ログイン</button>
+</div>
+
+<!-- タブメニュー -->
+<div id="tabsDiv" style="display:none;" class="tabs">
+  <button id="fridgeTabBtn" class="active-tab" onclick="switchTab('fridge')">冷蔵庫</button>
+  <button id="stapleTabBtn" onclick="switchTab('staple')">常備食材</button>
+  <button id="shoppingTabBtn" onclick="switchTab('shopping')">買い物リスト</button>
+  <button id="historyTabBtn" onclick="switchTab('history')">履歴</button>
+</div>
+
+<!-- メイン画面 -->
+<div id="mainDiv" class="container">
+  <!-- ログアウトボタン -->
+  <button id="logoutBtn" class="delete-btn" style="position:absolute; top:12px; right:12px; padding:6px 12px;" onclick="logout()">
+    <i class="fa-solid fa-right-from-bracket"></i> ログアウト
+  </button>
+
+  <!-- 冷蔵庫 -->
+  <div id="fridge">
+    <h2>📦 冷蔵庫の中身</h2>
+    <input type="text" id="itemName" placeholder="食材名">
+    <select id="itemCategory">
+      <option value="野菜">野菜</option><option value="果物">果物</option>
+      <option value="肉">肉</option><option value="乳製品">乳製品</option><option value="その他">その他</option>
+    </select>
+    <input type="number" id="itemQuantity" placeholder="数量">
+    <input type="number" id="itemMinQuantity" placeholder="最低数量（通知用）">
+    <input id="itemExpiry" type="text" placeholder="YYYY-MM-DD" pattern="\d{4}-\d{2}-\d{2}"
+           onfocus="this.type='date'" onblur="if(!this.value)this.type='text'">
+    <button class="add-btn" onclick="addItem()"><i class="fa-solid fa-plus"></i> 追加</button>
+    <div id="itemList"></div>
+  </div>
+
+  <!-- 常備食材 -->
+  <div id="staple" style="display:none;">
+    <h2>💡 常備食材</h2>
+    <input type="text" id="stapleName" placeholder="食材名">
+    <select id="stapleCategory">
+      <option value="野菜">野菜</option><option value="果物">果物</option>
+      <option value="肉">肉</option><option value="乳製品">乳製品</option><option value="その他">その他</option>
+    </select>
+    <button class="add-btn" onclick="addStaple()"><i class="fa-solid fa-plus"></i> 追加</button>
+    <div id="stapleList"></div>
+  </div>
+
+  <!-- 買い物リスト -->
+  <div id="shopping" style="display:none;">
+    <h2>🛒 買い物リスト</h2>
+    <input type="text" id="manualShoppingName" placeholder="追加したい食材">
+    <select id="manualShoppingCategory">
+      <option value="野菜">野菜</option><option value="果物">果物</option>
+      <option value="肉">肉</option><option value="乳製品">乳製品</option><option value="その他">その他</option>
+    </select>
+    <button class="add-btn" onclick="addManualShopping()"><i class="fa-solid fa-plus"></i> 追加</button>
+    <div id="shoppingList"></div>
+    <button class="purchase-btn" onclick="purchaseItems()"><i class="fa-solid fa-cart-shopping"></i> 購入</button>
+  </div>
+
+  <!-- 履歴 -->
+  <div id="history" style="display:none;">
+    <h2>📜 履歴</h2>
+    <div id="historyList"></div>
+    <button class="delete-btn" style="width:100%; padding:10px; margin-top:8px;" onclick="clearHistory()">
+      <i class="fa-solid fa-trash"></i> 履歴を全て削除
+    </button>
+  </div>
+</div>
+
+<script>
+let currentUser="";
+let fridgeItems=JSON.parse(localStorage.getItem("fridgeItems")||"[]");
+let stapleItems=JSON.parse(localStorage.getItem("stapleItems")||"[]");
+let shoppingItems=JSON.parse(localStorage.getItem("shoppingItems")||"[]");
+let history=JSON.parse(localStorage.getItem("history")||"[]");
+
+// 保存
+function saveAll(){
+  localStorage.setItem("fridgeItems",JSON.stringify(fridgeItems));
+  localStorage.setItem("stapleItems",JSON.stringify(stapleItems));
+  localStorage.setItem("shoppingItems",JSON.stringify(shoppingItems));
+  localStorage.setItem("history",JSON.stringify(history));
+}
+
+// ログイン
+function login(){
+  const username=document.getElementById("loginName").value.trim();
+  const password=document.getElementById("loginPass").value.trim();
+  // ユーザ名とパスワードを固定
+  if(username==="user" && password==="1234"){
+    currentUser=username;
+    document.getElementById("loginDiv").style.display="none";
+    document.getElementById("tabsDiv").style.display="flex";
+    document.getElementById("mainDiv").style.display="block";
+    renderAll();
+  }else{
+    alert("ユーザ名かパスワードが違います！");
+  }
+}
+
+// ログアウト
+function logout(){
+  if(confirm("ログアウトしますか？")){
+    currentUser="";
+    document.getElementById("loginDiv").style.display="flex";
+    document.getElementById("tabsDiv").style.display="none";
+    document.getElementById("mainDiv").style.display="none";
+  }
+}
+
+// タブ切り替え
+function switchTab(tab){
+  ["fridge","staple","shopping","history"].forEach(id=>{
+    document.getElementById(id).style.display=(id===tab?"block":"none");
+    document.getElementById(id+"TabBtn").classList.toggle("active-tab",id===tab);
+  });
+}
+
+// 冷蔵庫追加
+function addItem(){
+  const name=itemName.value.trim(), cat=itemCategory.value;
+  const qty=parseInt(itemQuantity.value), min=parseInt(itemMinQuantity.value)||0;
+  const exp=itemExpiry.value;
+  if(!name||isNaN(qty)) return alert("食材名と数量は必須！");
+  fridgeItems.push({name,category:cat,qty,minQty:min,expiry:exp});
+  saveAll(); renderFridge();
+  itemName.value=itemQuantity.value=itemMinQuantity.value=itemExpiry.value="";
+  checkAll();
+}
+
+// 冷蔵庫描画
+function renderFridge(){
+  const list=itemList; list.innerHTML="";
+  const now=new Date();
+  fridgeItems.forEach((it,i)=>{
+    const diff=(it.expiry)?(new Date(it.expiry)-now)/(1000*60*60*24):9999;
+    const div=document.createElement("div"); div.className="card";
+    if(diff<0) div.classList.add("expired");
+    else if(diff<=3) div.classList.add("expiring-soon");
+    if(it.qty<=it.minQty) div.classList.add("low-stock");
+    const warning=(it.qty<=it.minQty)?`<span class='warning'>⚠在庫少ない</span>`:
+      (diff<=1?`<span class='warning'>⚠期限1日以内</span>`:"");
+    div.innerHTML=`<div class="info">${it.name}（${it.qty}個）${it.expiry?`｜期限:${it.expiry}`:""} ${warning}</div>
+      <div class="actions">
+        <button class="use-btn" onclick="useItem(${i})">使用</button>
+        <button class="delete-btn" onclick="deleteItem(${i})">削除</button>
+      </div>`;
+    list.appendChild(div);
+  });
+}
+
+// 使用
+function useItem(i){
+  const num=parseInt(prompt("使用した数:"));
+  if(isNaN(num)||num<=0) return;
+  fridgeItems[i].qty=Math.max(0,fridgeItems[i].qty-num);
+  history.push({user:currentUser,action:"使用",item_name:fridgeItems[i].name,quantity:num,date:new Date().toLocaleString()});
+  saveAll(); renderFridge(); renderHistory(); checkAll();
+}
+
+// 削除
+function deleteItem(i){ fridgeItems.splice(i,1); saveAll(); renderFridge(); }
+
+// 常備食材追加
+function addStaple(){
+  const name=stapleName.value.trim(),cat=stapleCategory.value;
+  if(!name) return alert("食材名を入力してください");
+  stapleItems.push({name,category:cat}); saveAll(); renderStaple();
+  stapleName.value="";
+}
+
+// 常備食材描画
+function renderStaple(){
+  stapleList.innerHTML="";
+  stapleItems.forEach((it,i)=>{
+    const div=document.createElement("div");
+    div.className="card";
+    div.innerHTML=`<div class="info">${it.name}</div>
+      <div class="actions"><button class="delete-btn" onclick="stapleItems.splice(${i},1);saveAll();renderStaple();">削除</button></div>`;
+    stapleList.appendChild(div);
+  });
+}
+
+// 買い物リスト追加
+function addManualShopping(){
+  const name=manualShoppingName.value.trim(),cat=manualShoppingCategory.value;
+  if(!name) return alert("食材名を入力してください");
+  shoppingItems.push({name,category:cat}); saveAll(); renderShopping();
+  manualShoppingName.value="";
+}
+
+// 買い物リスト描画
+function renderShopping(){
+  shoppingList.innerHTML="";
+  shoppingItems.forEach((it,i)=>{
+    const div=document.createElement("div");
+    div.className="card";
+    div.innerHTML=`<div class="info" style="display:flex;align-items:center;gap:6px;">
+        <input type="number" id="qty_${i}" min="1" placeholder="個数" style="width:60px;">
+        <input id="expiry_${i}" type="text" placeholder="YYYY-MM-DD"
+          pattern="\\d{4}-\\d{2}-\\d{2}"
+          onfocus="this.type='date'" onblur="if(!this.value)this.type='text'" style="width:140px;">
+        <span>${it.name}</span>
+      </div>
+      <div class="actions"><button class="delete-btn" onclick="shoppingItems.splice(${i},1);saveAll();renderShopping();">削除</button></div>`;
+    shoppingList.appendChild(div);
+  });
+}
+
+// 購入
+function purchaseItems(){
+  shoppingItems.forEach((it,i)=>{
+    const qty=parseInt(document.getElementById(`qty_${i}`).value)||1;
+    const exp=document.getElementById(`expiry_${i}`).value||"";
+    const exist=fridgeItems.find(f=>f.name===it.name);
+    if(exist){ exist.qty+=qty; if(exp) exist.expiry=exp; }
+    else fridgeItems.push({name:it.name,category:it.category,qty,minQty:0,expiry:exp});
+    history.push({user:currentUser,action:"購入",item_name:it.name,quantity:qty,date:new Date().toLocaleString()});
+  });
+  shoppingItems=[]; saveAll(); renderShopping(); renderFridge(); renderHistory();
+}
+
+// チェック
+function checkAll(){
+  const now=new Date();
+  let added=false;
+  fridgeItems.forEach(it=>{
+    const daysLeft=(it.expiry)?(new Date(it.expiry)-now)/(1000*60*60*24):9999;
+    if(it.qty<=it.minQty || daysLeft<=3){
+      if(!shoppingItems.find(s=>s.name===it.name)){
+        shoppingItems.push({name:it.name,category:it.category});
+        added=true;
+      }
+    }
+  });
+  saveAll(); renderShopping();
+  if(added) alert("⚠ 在庫不足または期限1日以内の食材を買い物リストに追加しました！");
+}
+
+// 履歴描画＋削除
+function renderHistory(){
+  historyList.innerHTML="";
+  history.slice().reverse().forEach((h, idx)=>{
+    const div=document.createElement("div");
+    div.className="card";
+    div.innerHTML=`<div class="info">${h.date}｜${h.user}｜${h.action}｜${h.item_name}（${h.quantity}個）</div>
+      <div class="actions">
+        <button class="delete-btn" onclick="deleteHistory(${history.length-1-idx})">削除</button>
+      </div>`;
+    historyList.appendChild(div);
+  });
+}
+
+// 個別削除
+function deleteHistory(i){
+  if(confirm("この履歴を削除しますか？")){
+    history.splice(i,1);
+    saveAll();
+    renderHistory();
+  }
+}
+
+// 一括削除
+function clearHistory(){
+  if(confirm("履歴を全て削除しますか？")){
+    history=[];
+    saveAll();
+    renderHistory();
+  }
+}
+
+// 全レンダリング
+function renderAll(){ renderFridge(); renderStaple(); renderShopping(); renderHistory(); checkAll(); }
+</script>
+
+</body>
+</html>
